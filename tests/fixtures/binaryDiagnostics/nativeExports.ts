@@ -1,5 +1,7 @@
+import * as integer from "../../../src/native/BinaryInteger.fixture.js";
+
 /** One PE export-address-table slot: code RVA, forwarder text, or unused. */
-export type PeFixtureFunction =
+type PeFixtureFunction =
   | { readonly rva: number }
   | { readonly forwarder: string }
   | null;
@@ -108,6 +110,16 @@ export const peExportImage = (options: {
   return bytes;
 };
 
+/** PE whose section stores every declared export-address-table slot. */
+export const peStoredExportTableImage = (declared: number): Buffer => {
+  const bytes = Buffer.alloc(SECTION_OFFSET + 0x40 + declared * 4);
+  peExportImage({ functions: [], declaredFunctions: declared }).copy(bytes);
+  const section = 152 + 240;
+  bytes.writeUInt32LE(bytes.length - SECTION_OFFSET, section + 8);
+  bytes.writeUInt32LE(bytes.length - SECTION_OFFSET, section + 16);
+  return bytes;
+};
+
 /** Compact PE whose name-table aliases all select one shared 4096-byte name. */
 export const peRepeatedExportNamesImage = (
   targetRva: number,
@@ -132,7 +144,7 @@ export const peRepeatedExportNamesImage = (
 };
 
 /** One `.dynsym` entry; `version` is its raw `.gnu.version` half-word. */
-export interface ElfFixtureSymbol {
+interface ElfFixtureSymbol {
   readonly name: string;
   readonly binding?: number;
   readonly type?: number;
@@ -145,7 +157,7 @@ export interface ElfFixtureSymbol {
   readonly nameOffset?: number;
 }
 
-export interface ElfFixtureVersionRequirement {
+interface ElfFixtureVersionRequirement {
   readonly index: number;
   readonly name: string;
 }
@@ -322,18 +334,11 @@ export const elfExportImage = (options: {
   const bytes = Buffer.alloc(cursor);
 
   const u16 = (offset: number, value: number) =>
-    little
-      ? bytes.writeUInt16LE(value, offset)
-      : bytes.writeUInt16BE(value, offset);
+    integer.write16(bytes, offset, value, little);
   const u32 = (offset: number, value: number) =>
-    little
-      ? bytes.writeUInt32LE(value, offset)
-      : bytes.writeUInt32BE(value, offset);
-  const word = (offset: number, value: bigint) => {
-    if (!wide) u32(offset, Number(value));
-    else if (little) bytes.writeBigUInt64LE(value, offset);
-    else bytes.writeBigUInt64BE(value, offset);
-  };
+    integer.write32(bytes, offset, value, little);
+  const word = (offset: number, value: bigint) =>
+    integer.writeWord(bytes, offset, value, bits, little);
   bytes.set([0x7f, 0x45, 0x4c, 0x46, wide ? 2 : 1, little ? 1 : 2, 1]);
   u16(16, 3);
   u16(18, options.machine ?? (wide ? 62 : 40));
